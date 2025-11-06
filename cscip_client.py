@@ -75,8 +75,8 @@ class CSCIPSession:
             return self.session.get(url, auth=self.auth, timeout=self.timeout, allow_redirects=allow_redirects,
                                     stream=stream)
 
-    def query(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
-        url = self.service_url + "Products"
+    def _query(self, objects, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
+        url = self.service_url + objects
         arguments = []
         if uuid is not None:
             url += f"({uuid})"
@@ -132,6 +132,12 @@ class CSCIPSession:
             return result['value']
         return None
 
+    def query(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
+        return self._query("Products", uuid, name_part, order_by, filter, limit, attributes)
+
+    def query_deleted(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
+        return self._query("DeletedProducts", uuid, name_part, order_by, filter, limit, attributes)
+
     def download(self, entry, target_path=None):
         if target_path is None:
             target_path = os.getcwd()
@@ -182,7 +188,7 @@ def main():
     group = query_argument_parser.add_mutually_exclusive_group()
     group.add_argument("-i", "--uuid", help="query using uuid")
     group.add_argument("-n", "--name", help="query products containing given name fragment")
-    query_argument_parser.add_argument("-o", "--order-by", default="PublicationDate",
+    query_argument_parser.add_argument("-o", "--order-by",
                                        help="order result by the given field; a \"+\" prefix denotes ascending order; "
                                        "no prefix denotes descending order")
     query_argument_parser.add_argument("-f", "--filter", help="add custom ODATA filter")
@@ -194,6 +200,14 @@ def main():
                               help="maximum number of results to return (0 = unlimited)")
     query_parser.add_argument("-m", "--metadata", action="store_true", help="show all ODATA metadata for each item")
     query_parser.add_argument("-a", "--attributes", action="store_true", help="request attributes for each item")
+
+    deleted_parser = subparsers.add_parser("deleted", parents=[global_argument_parser, query_argument_parser],
+                                           formatter_class=argparse.RawDescriptionHelpFormatter,
+                                           help="query api for deleted entries", epilog=ODATA_FILTER_EXAMPLES)
+    deleted_parser.add_argument("-l", "--limit", type=int, default=100,
+                                help="maximum number of results to return (0 = unlimited)")
+    deleted_parser.add_argument("-m", "--metadata", action="store_true", help="show all ODATA metadata for each item")
+    deleted_parser.add_argument("-a", "--attributes", action="store_true", help="request attributes for each item")
 
     download_parser = subparsers.add_parser("download", parents=[global_argument_parser, query_argument_parser],
                                             formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -210,7 +224,8 @@ def main():
 
     if args.subcommand == "query":
         odata_session = CSCIPSession(args.id, args.credentials)
-        results = odata_session.query(uuid=args.uuid, name_part=args.name, filter=args.filter, order_by=args.order_by,
+        order_by = args.order_by if args.order_by is not None else "PublicationDate"
+        results = odata_session.query(uuid=args.uuid, name_part=args.name, filter=args.filter, order_by=order_by,
                                       limit=args.limit, attributes=args.attributes)
         if results is not None:
             for entry in results:
@@ -222,6 +237,22 @@ def main():
                 ]
                 if 'Online' in entry and not entry['Online']:
                     items.append("offline")
+                logger.info(" ".join(items))
+                if args.metadata:
+                    logger.info(json.dumps(entry, indent=2))
+    elif args.subcommand == "deleted":
+        odata_session = CSCIPSession(args.id, args.credentials)
+        order_by = args.order_by if args.order_by is not None else "DeletionDate"
+        results = odata_session.query_deleted(uuid=args.uuid, name_part=args.name, filter=args.filter,
+                                              order_by=order_by, limit=args.limit, attributes=args.attributes)
+        if results is not None:
+            for entry in results:
+                items = [
+                    entry['Id'],
+                    entry['Name'],
+                    entry['DeletionDate'],
+                    str(entry['ContentLength']),
+                ]
                 logger.info(" ".join(items))
                 if args.metadata:
                     logger.info(json.dumps(entry, indent=2))

@@ -20,6 +20,10 @@ Some example invocations of `cscip-client`:
     cscip-client query cdse -n S2A_MSIL1C_20240318T082651_N0510_R021_T37UFS_20240318T091415 -m
     cscip-client query cdse -i a65f39fa-78c9-41b2-a9d1-447612cec132 -m -a
 
+Some CSC-IP interfaces also provide an endpoint to query for deleted products.
+These can be queried using the `deleted` subcommand. For example:
+
+    cscip-client deleted cdse -n S1C_IW_RAW__0S
 
 The tool requires a json configuration file that contains the end point urls
 and authentication information for each interface that you want to use.
