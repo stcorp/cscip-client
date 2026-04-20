@@ -75,7 +75,8 @@ class CSCIPSession:
             return self.session.get(url, auth=self.auth, timeout=self.timeout, allow_redirects=allow_redirects,
                                     stream=stream)
 
-    def _query(self, objects, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
+    def _query(self, objects, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False,
+               count=False):
         url = self.service_url + objects
         arguments = []
         if uuid is not None:
@@ -88,15 +89,18 @@ class CSCIPSession:
                     arguments += [f"$filter=contains(Name,'{name_part}')"]
             elif filter is not None:
                 arguments += [f"$filter={filter}"]
-            if order_by:
-                if order_by[0] == "+":
-                    arguments += [f"$orderby={order_by[1:]} asc"]
-                else:
-                    arguments += [f"$orderby={order_by} desc"]
-            if limit:
-                arguments += [f"$top={limit}"]
-        if attributes:
+            if not count:
+                if order_by:
+                    if order_by[0] == "+":
+                        arguments += [f"$orderby={order_by[1:]} asc"]
+                    else:
+                        arguments += [f"$orderby={order_by} desc"]
+                if limit:
+                    arguments += [f"$top={limit}"]
+        if attributes and not count:
             arguments += [f"$expand=Attributes"]
+        if count:
+            arguments += [f"$count=true", "$top=0"]
         if arguments:
             url += "?" + "&".join(arguments)
 
@@ -126,6 +130,8 @@ class CSCIPSession:
             logger.error(result['error']['message'])
             return None
 
+        if count:
+            return result.get('@odata.count')
         if uuid is not None:
             return [result]
         elif 'value' in result:
@@ -137,6 +143,12 @@ class CSCIPSession:
 
     def query_deleted(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
         return self._query("DeletedProducts", uuid, name_part, order_by, filter, limit, attributes)
+
+    def count(self, uuid=None, name_part=None, filter=None):
+        return self._query("Products", uuid, name_part, filter=filter, count=True)
+
+    def count_deleted(self, uuid=None, name_part=None, filter=None):
+        return self._query("DeletedProducts", uuid, name_part, filter=filter, count=True)
 
     def download(self, entry, target_path=None):
         if target_path is None:
@@ -209,6 +221,16 @@ def main():
     deleted_parser.add_argument("-m", "--metadata", action="store_true", help="show all ODATA metadata for each item")
     deleted_parser.add_argument("-a", "--attributes", action="store_true", help="request attributes for each item")
 
+    count_parser = subparsers.add_parser("count", parents=[global_argument_parser, query_argument_parser],
+                                         formatter_class=argparse.RawDescriptionHelpFormatter,
+                                         help="query api for number of entries", epilog=ODATA_FILTER_EXAMPLES)
+
+    count_deleted_parser = subparsers.add_parser("count-deleted",
+                                                 parents=[global_argument_parser, query_argument_parser],
+                                                 formatter_class=argparse.RawDescriptionHelpFormatter,
+                                                 help="query api for number of deleted entries",
+                                                 epilog=ODATA_FILTER_EXAMPLES)
+
     download_parser = subparsers.add_parser("download", parents=[global_argument_parser, query_argument_parser],
                                             formatter_class=argparse.RawDescriptionHelpFormatter,
                                             help="download products", epilog=ODATA_FILTER_EXAMPLES)
@@ -256,6 +278,16 @@ def main():
                 logger.info(" ".join(items))
                 if args.metadata:
                     logger.info(json.dumps(entry, indent=2))
+    elif args.subcommand == "count":
+        odata_session = CSCIPSession(args.id, args.credentials)
+        results = odata_session.count(uuid=args.uuid, name_part=args.name, filter=args.filter)
+        if results is not None:
+            logger.info(results)
+    elif args.subcommand == "count-deleted":
+        odata_session = CSCIPSession(args.id, args.credentials)
+        results = odata_session.count_deleted(uuid=args.uuid, name_part=args.name, filter=args.filter)
+        if results is not None:
+            logger.info(results)
     elif args.subcommand == "download":
         odata_session = CSCIPSession(args.id, args.credentials)
         results = odata_session.query(uuid=args.uuid, name_part=args.name, filter=args.filter, order_by=args.order_by,

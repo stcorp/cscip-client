@@ -14,6 +14,7 @@ Some example invocations of `cscip-client`:
     cscip-client download cdse -n S1A_AUX_PP2_V20140908T000000_G20240612T131553.SAFE
 
     cscip-client query cdse -f "startswith(Name,'S5P_OFFL_L2__NO2__') and ContentDate/Start ge 2023-01-01T00:00:00.000Z and ContentDate/Start lt 2023-01-02T00:00:00.000Z"
+    cscip-client count cdse -f "startswith(Name,'S5P_OFFL_L2__NO2__') and ContentDate/Start ge 2023-01-01T00:00:00.000Z and ContentDate/Start lt 2023-01-02T00:00:00.000Z"
 
     cscip-client download cdse -i 992456e2-c6f5-597f-b2fe-c4cb5a5ffff9
 
