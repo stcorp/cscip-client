@@ -157,7 +157,7 @@ class CSCIPSession:
             url = self.service_url + "Products(" + entry['Id'] + ")/$value"
             if 'reuse_auth_on_redirect' in self.credentials and self.credentials['reuse_auth_on_redirect']:
                 resp = self.get(url, allow_redirects=False, stream=True)
-                if resp.status_code == 301:
+                if resp.status_code in [301, 302, 303, 307, 308]:
                     redirect_url = resp.headers['Location']
                     logger.debug(f"explicitly redirecting: {redirect_url}")
                     resp = self.get(redirect_url, allow_redirects=False, stream=True)
