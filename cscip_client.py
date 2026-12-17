@@ -1,10 +1,8 @@
 import argparse
-import datetime
 import json
 import logging
 import os
 import re
-import uuid
 import sys
 
 import requests
@@ -55,7 +53,8 @@ class CSCIPSession:
                 self.session = OAuth2Session(client=LegacyApplicationClient(client_id=self.credentials['client_id']))
                 self.session.fetch_token(token_url=self.credentials['token_url'], username=self.credentials['username'],
                                          password=self.credentials['password'], client_id=self.credentials['client_id'],
-                                         client_secret=self.credentials['client_secret'], timeout=self.timeout, **auth_args)
+                                         client_secret=self.credentials['client_secret'], timeout=self.timeout,
+                                         **auth_args)
             else:
                 raise Exception(f"Unsupported authentication type {self.credentials['auth_type']}",)
         elif 'username' in self.credentials:
@@ -75,7 +74,7 @@ class CSCIPSession:
             return self.session.get(url, auth=self.auth, timeout=self.timeout, allow_redirects=allow_redirects,
                                     stream=stream)
 
-    def _query(self, objects, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False,
+    def _query(self, objects, uuid=None, name_part=None, order_by="", filter=None, limit=100, skip=0, attributes=False,
                count=False):
         url = self.service_url + objects
         arguments = []
@@ -95,12 +94,14 @@ class CSCIPSession:
                         arguments += [f"$orderby={order_by[1:]} asc"]
                     else:
                         arguments += [f"$orderby={order_by} desc"]
+                if skip:
+                    arguments += [f"$skip={skip}"]
                 if limit:
                     arguments += [f"$top={limit}"]
         if attributes and not count:
-            arguments += [f"$expand=Attributes"]
+            arguments += ["$expand=Attributes"]
         if count:
-            arguments += [f"$count=true", "$top=0"]
+            arguments += ["$count=true", "$top=0"]
         if arguments:
             url += "?" + "&".join(arguments)
 
@@ -138,11 +139,11 @@ class CSCIPSession:
             return result['value']
         return None
 
-    def query(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
-        return self._query("Products", uuid, name_part, order_by, filter, limit, attributes)
+    def query(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, skip=0, attributes=False):
+        return self._query("Products", uuid, name_part, order_by, filter, limit, skip, attributes)
 
-    def query_deleted(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, attributes=False):
-        return self._query("DeletedProducts", uuid, name_part, order_by, filter, limit, attributes)
+    def query_deleted(self, uuid=None, name_part=None, order_by="", filter=None, limit=100, skip=0, attributes=False):
+        return self._query("DeletedProducts", uuid, name_part, order_by, filter, limit, skip, attributes)
 
     def count(self, uuid=None, name_part=None, filter=None):
         return self._query("Products", uuid, name_part, filter=filter, count=True)
@@ -210,6 +211,8 @@ def main():
                                          help="query api for entries", epilog=ODATA_FILTER_EXAMPLES)
     query_parser.add_argument("-l", "--limit", type=int, default=100,
                               help="maximum number of results to return (0 = unlimited)")
+    query_parser.add_argument("-s", "--skip", type=int, default=0,
+                              help="skip this many query results from the start (not counting against the limit)")
     query_parser.add_argument("-m", "--metadata", action="store_true", help="show all ODATA metadata for each item")
     query_parser.add_argument("-a", "--attributes", action="store_true", help="request attributes for each item")
 
@@ -218,6 +221,8 @@ def main():
                                            help="query api for deleted entries", epilog=ODATA_FILTER_EXAMPLES)
     deleted_parser.add_argument("-l", "--limit", type=int, default=100,
                                 help="maximum number of results to return (0 = unlimited)")
+    deleted_parser.add_argument("-s", "--skip", type=int, default=0,
+                                help="skip this many query results from the start (not counting against the limit)")
     deleted_parser.add_argument("-m", "--metadata", action="store_true", help="show all ODATA metadata for each item")
     deleted_parser.add_argument("-a", "--attributes", action="store_true", help="request attributes for each item")
 
@@ -248,7 +253,7 @@ def main():
         odata_session = CSCIPSession(args.id, args.credentials)
         order_by = args.order_by if args.order_by is not None else "PublicationDate"
         results = odata_session.query(uuid=args.uuid, name_part=args.name, filter=args.filter, order_by=order_by,
-                                      limit=args.limit, attributes=args.attributes)
+                                      limit=args.limit, skip=args.skip, attributes=args.attributes)
         if results is not None:
             for entry in results:
                 items = [
@@ -266,7 +271,8 @@ def main():
         odata_session = CSCIPSession(args.id, args.credentials)
         order_by = args.order_by if args.order_by is not None else "DeletionDate"
         results = odata_session.query_deleted(uuid=args.uuid, name_part=args.name, filter=args.filter,
-                                              order_by=order_by, limit=args.limit, attributes=args.attributes)
+                                              order_by=order_by, limit=args.limit, skip=args.skip,
+                                              attributes=args.attributes)
         if results is not None:
             for entry in results:
                 items = [
